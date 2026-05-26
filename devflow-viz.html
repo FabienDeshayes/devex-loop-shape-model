@@ -1,0 +1,1037 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Developer Experience — Workflow Visualization</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #ffffff;
+      --bg-subtle: #f6f8fa;
+      --border: #d0d7de;
+      --text: #1f2328;
+      --text-muted: #656d76;
+      --accent: #0969da;
+      --accent-hover: #0550ae;
+      --danger: #cf222e;
+      --nav-height: 52px;
+      --sidebar: 340px;
+      --editor-width: 340px;
+      --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+      --font-body: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif;
+    }
+
+    body {
+      font-family: var(--font-body);
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ── Navigation ── */
+    nav {
+      height: var(--nav-height);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 20px;
+      gap: 16px;
+      background: var(--bg);
+      flex-shrink: 0;
+    }
+
+    .brand {
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: -0.3px;
+      color: var(--text);
+      margin-right: 8px;
+    }
+
+    .tab-nav { display: flex; gap: 2px; }
+
+    .tab-btn {
+      padding: 6px 14px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: none;
+      cursor: pointer;
+      font-size: 13px;
+      font-family: var(--font-body);
+      color: var(--text-muted);
+      transition: all 0.15s;
+    }
+
+    .tab-btn:hover { background: var(--bg-subtle); color: var(--text); }
+
+    .tab-btn.active {
+      background: var(--bg-subtle);
+      border-color: var(--border);
+      color: var(--text);
+      font-weight: 500;
+    }
+
+    .btn {
+      padding: 6px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-family: var(--font-body);
+      cursor: pointer;
+      transition: all 0.15s;
+      font-weight: 500;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border: 1px solid rgba(0,0,0,0.15);
+      color: white;
+    }
+    .btn-primary:hover { background: var(--accent-hover); }
+
+    .btn-secondary {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-secondary:hover { background: var(--bg-subtle); }
+
+    .btn-ghost {
+      background: none;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+    }
+    .btn-ghost:hover { background: var(--bg-subtle); color: var(--text); border-color: var(--border); }
+
+    /* ── Tab panels ── */
+    .tab-panel {
+      display: none;
+      flex: 1;
+      overflow: hidden;
+    }
+
+    .tab-panel.active { display: flex; }
+
+    /* ── Visualize tab ── */
+    #tab-visualize { flex-direction: column; }
+
+    .viz-toolbar {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: var(--bg-subtle);
+      flex-shrink: 0;
+    }
+
+    .viz-toolbar .spacer { flex: 1; }
+
+    .preset-group { display: flex; align-items: center; gap: 6px; }
+
+    .preset-group-label {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-right: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      font-weight: 600;
+    }
+
+    .preset-btn {
+      padding: 5px 11px;
+      font-size: 12px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .preset-btn:hover { background: var(--bg-subtle); color: var(--text); }
+    .preset-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: white;
+    }
+
+    .custom-btn {
+      background: #fff4d6;
+      border: 1px solid #d4a72c;
+      color: #6e4400;
+      margin-left: 6px;
+    }
+    .custom-btn:hover { background: #ffe8a3; color: #6e4400; }
+    .custom-btn.active {
+      background: #d4a72c;
+      border-color: #b8901f;
+      color: white;
+    }
+
+    .viz-legend {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .legend-item { display: flex; align-items: center; gap: 5px; }
+
+    .legend-line {
+      height: 2px;
+      width: 24px;
+      background: #888;
+      border-radius: 1px;
+    }
+
+    .legend-line.thick { height: 5px; }
+
+    #viz-svg-container {
+      flex: 1;
+      overflow: hidden;
+      background: #fafbfc;
+    }
+
+    .viz-body {
+      flex: 1;
+      display: flex;
+      overflow: hidden;
+    }
+
+    .config-editor-pane {
+      width: var(--editor-width);
+      flex-shrink: 0;
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+      min-width: 240px;
+    }
+    .config-editor-pane.visible { display: flex; }
+
+    .resize-handle {
+      width: 5px;
+      flex-shrink: 0;
+      background: var(--border);
+      cursor: col-resize;
+      display: none;
+      transition: background 0.15s;
+    }
+    .resize-handle:hover, .resize-handle.dragging { background: var(--accent); }
+    .config-editor-pane.visible + .resize-handle { display: block; }
+    body.resizing { user-select: none; cursor: col-resize; }
+    body.resizing iframe, body.resizing #viz-svg-container { pointer-events: none; }
+
+    #config-editor-host {
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    #config-editor-host .CodeMirror {
+      height: 100%;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+    #config-editor-host .CodeMirror-gutters {
+      background: var(--bg-subtle);
+      border-right: 1px solid var(--border);
+    }
+    #config-editor-host .CodeMirror-linenumber {
+      color: var(--text-muted);
+      padding: 0 6px 0 8px;
+    }
+
+    .config-pane-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      background: var(--bg-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .config-footer {
+      padding: 10px 14px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-subtle);
+    }
+
+    #config-error {
+      font-size: 12px;
+      color: var(--danger);
+      flex: 1;
+    }
+
+    /* ── Tooltip ── */
+    .tooltip {
+      position: fixed;
+      background: rgba(0,0,0,0.82);
+      color: white;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.1s;
+      z-index: 999;
+      max-width: 220px;
+      line-height: 1.5;
+    }
+
+    .tooltip.visible { opacity: 1; }
+
+    /* ── SVG node/link styles ── */
+    .node circle {
+      stroke-width: 2;
+      cursor: grab;
+      filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.08));
+      transition: stroke-width 0.15s, filter 0.15s;
+    }
+
+    .node:hover circle {
+      stroke-width: 3;
+      filter: drop-shadow(0 2px 6px rgba(15, 23, 42, 0.14));
+    }
+
+    .node.dragging circle { cursor: grabbing; }
+
+    .node text {
+      pointer-events: none;
+      font-family: var(--font-body);
+      font-weight: 600;
+      dominant-baseline: middle;
+      text-anchor: middle;
+      letter-spacing: 0.1px;
+    }
+
+    .link { fill: none; }
+
+    .link-label-bg {
+      fill: #ffffff;
+      stroke: #e2e8f0;
+      stroke-width: 1;
+      pointer-events: none;
+      filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.06));
+    }
+
+    .link-label {
+      font-family: var(--font-body);
+      font-weight: 600;
+      font-size: 11px;
+      fill: #334155;
+      letter-spacing: 0.1px;
+      pointer-events: none;
+      dominant-baseline: middle;
+      text-anchor: middle;
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="brand">Developer Experience</div>
+  <div class="tab-nav">
+    <button class="tab-btn active" data-tab="visualize">Visualize</button>
+  </div>
+</nav>
+
+<!-- ── Visualize Tab ── -->
+<div class="tab-panel active" id="tab-visualize">
+  <div class="viz-toolbar">
+    <div class="preset-group">
+      <span class="preset-group-label">Preset</span>
+      <button class="btn preset-btn active" data-preset="0">Code review</button>
+      <button class="btn preset-btn" data-preset="1">On-call</button>
+      <button class="btn preset-btn" data-preset="2">Code review</button>
+      <button class="btn custom-btn" id="btn-custom">CUSTOM</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="viz-legend">
+      <div class="legend-item"><div class="legend-line"></div><span>low frequency</span></div>
+      <div class="legend-item"><div class="legend-line thick"></div><span>high frequency</span></div>
+      <div class="legend-item">↔ bidirectional</div>
+      <div class="legend-item">distance = complexity</div>
+      <div class="legend-item">size = time spent</div>
+    </div>
+  </div>
+  <div class="viz-body">
+    <div class="config-editor-pane" id="config-editor-pane">
+      <div class="config-pane-header">
+        <span>workflow config (JSON)</span>
+        <button class="btn btn-ghost" id="btn-format" style="padding:2px 8px;font-size:11px">Format</button>
+      </div>
+      <div id="config-editor-host"></div>
+      <div class="config-footer">
+        <button class="btn btn-primary" id="btn-apply">Apply</button>
+        <button class="btn btn-secondary" id="btn-reset-config">Reset</button>
+        <span id="config-error"></span>
+      </div>
+    </div>
+    <div class="resize-handle" id="resize-handle"></div>
+    <div id="viz-svg-container"></div>
+  </div>
+</div>
+
+<div class="tooltip" id="tooltip"></div>
+
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/javascript/javascript.min.js"></script>
+<script>
+// ─────────────────────────────────────────────
+// State
+// ─────────────────────────────────────────────
+let state = {
+  config: null,
+  mainSim: null,
+};
+
+let editor = null;
+
+// ─────────────────────────────────────────────
+// Preset configs — same surfaces, different workloads
+// ─────────────────────────────────────────────
+const PRESETS = [
+  {
+    name: "Code review & sync",
+    description: "A developer spending the day reviewing PRs and collaborating",
+    surfaces: [
+      { id: "ide",       name: "VSCode",    weight: 35 },
+      { id: "terminal",  name: "Terminal",  weight:  5 },
+      { id: "github",    name: "GitHub",    weight: 20 },
+      { id: "linear",    name: "JIRA",      weight:  8 },
+      { id: "slack",     name: "Slack",     weight: 25 },
+      { id: "ci",        name: "Buildkite", weight:  4 },
+      { id: "devportal", name: "Backstage", weight:  3 }
+    ],
+    hops: [
+      { from: "github",    to: "ide",      frequency: 5, complexity: 3, bidirectional: true,  label: "check out / push PR" },
+      { from: "github",     to: "slack",   frequency: 2, complexity: 2, bidirectional: true,  label: "ask for review"         },
+      { from: "github",    to: "linear",   frequency: 4,  complexity: 2, bidirectional: false, label: "link tickets"       },
+      { from: "ide",       to: "terminal", frequency: 20,  complexity: 1, bidirectional: true,  label: "local feedback loop"          },
+      { from: "ci",        to: "github",   frequency: 5,  complexity: 1, bidirectional: true, label: "check CI status"      },
+      { from: "slack",     to: "ide",      frequency: 10,  complexity: 4, bidirectional: true,  label: "read message / interruption"     },
+      { from: "linear",    to: "slack",    frequency: 2,  complexity: 2, bidirectional: false, label: "update team on work"     },
+      { from: "devportal", to: "ide",   frequency: 2,  complexity: 2, bidirectional: true, label: "read documentation"     }
+    ]
+  },
+  {
+    name: "On-call response",
+    description: "A developer triaging an incident during on-call rotation",
+    surfaces: [
+      { id: "ide",       name: "IDE (IntelliJ IDEA, VSCode, etc.)", weight: 10 },
+      { id: "terminal",  name: "Terminal",                          weight: 20 },
+      { id: "github",    name: "Code repository (GitHub / GitLab)", weight:  8 },
+      { id: "linear",    name: "Work tracker (Linear, JIRA)",       weight:  2 },
+      { id: "slack",     name: "Collaboration tool (Slack, Teams)", weight: 35 },
+      { id: "ci",        name: "CI / CD tool",                      weight:  5 },
+      { id: "devportal", name: "Developer Portal",                  weight: 20 }
+    ],
+    hops: [
+      { from: "slack",     to: "devportal", frequency: 10, complexity: 2, bidirectional: false, label: "open runbook"    },
+      { from: "devportal", to: "ci",        frequency: 7,  complexity: 3, bidirectional: true,  label: "inspect logs"    },
+      { from: "devportal", to: "github",    frequency: 5,  complexity: 2, bidirectional: false, label: "find owner"      },
+      { from: "ci",        to: "terminal",  frequency: 6,  complexity: 4, bidirectional: false, label: "pull logs"       },
+      { from: "terminal",  to: "ide",       frequency: 4,  complexity: 3, bidirectional: true,  label: "debug locally"   },
+      { from: "slack",     to: "linear",    frequency: 3,  complexity: 2, bidirectional: false, label: "file incident"   },
+      { from: "github",    to: "ide",       frequency: 3,  complexity: 4, bidirectional: false, label: "read service"    },
+      { from: "slack",     to: "github",    frequency: 4,  complexity: 3, bidirectional: true,  label: "coordinate fix"  }
+    ]
+  },
+  {
+    name: "Code review & sync",
+    description: "A developer spending the day reviewing PRs and collaborating",
+    surfaces: [
+      { id: "ide",       name: "IDE (IntelliJ IDEA, VSCode, etc.)", weight: 25 },
+      { id: "terminal",  name: "Terminal",                          weight:  5 },
+      { id: "github",    name: "Code repository (GitHub / GitLab)", weight: 35 },
+      { id: "linear",    name: "Work tracker (Linear, JIRA)",       weight:  8 },
+      { id: "slack",     name: "Collaboration tool (Slack, Teams)", weight: 20 },
+      { id: "ci",        name: "CI / CD tool",                      weight:  4 },
+      { id: "devportal", name: "Developer Portal",                  weight:  3 }
+    ],
+    hops: [
+      { from: "github",    to: "ide",      frequency: 15, complexity: 3, bidirectional: true,  label: "check out / review" },
+      { from: "slack",     to: "github",   frequency: 10, complexity: 2, bidirectional: true,  label: "discuss PR"         },
+      { from: "github",    to: "linear",   frequency: 6,  complexity: 2, bidirectional: false, label: "link tickets"       },
+      { from: "ide",       to: "terminal", frequency: 6,  complexity: 1, bidirectional: true,  label: "run tests"          },
+      { from: "ci",        to: "github",   frequency: 5,  complexity: 2, bidirectional: false, label: "status checks"      },
+      { from: "slack",     to: "ide",      frequency: 5,  complexity: 4, bidirectional: true,  label: "pair / explain"     },
+      { from: "linear",    to: "slack",    frequency: 3,  complexity: 2, bidirectional: false, label: "ticket updates"     },
+      { from: "devportal", to: "github",   frequency: 2,  complexity: 2, bidirectional: false, label: "service lookup"     }
+    ]
+  }
+];
+
+// Stable color assignment: first time we see a surface id, grab the next
+// available color. Ids keep their color across preset switches and edits.
+const colorByIdRegistry = new Map();
+function colorIdxForId(id) {
+  if (!colorByIdRegistry.has(id)) {
+    colorByIdRegistry.set(id, colorByIdRegistry.size);
+  }
+  return colorByIdRegistry.get(id);
+}
+
+// ─────────────────────────────────────────────
+// D3 Visualization
+// ─────────────────────────────────────────────
+const NODE_COLORS = d3.schemeTableau10;
+
+// Edges share a slate palette so they read as "infrastructure" and don't fight
+// the surfaces for visual attention. Lines interpolate from soft slate to deep
+// slate as frequency rises, so hop intensity is signalled by colour *and*
+// stroke width.
+const LINK_COLOR  = d3.interpolateRgb('#94a3b8', '#1e293b');
+const ARROW_COLOR = '#475569';
+
+// Each surface gets three coordinated colours derived from its base hue:
+//   - fill:   a very light tint, used as the chip background
+//   - stroke: the saturated base colour, used as the identity ring
+//   - text:   a deep variant of the same hue, ensuring strong contrast on the
+//             pale fill no matter which base colour we land on
+function nodePalette(d) {
+  const base = NODE_COLORS[d.colorIdx % NODE_COLORS.length];
+  const hsl = d3.hsl(base);
+  const fill   = d3.hsl(hsl.h, Math.min(hsl.s, 0.55), 0.94).formatHex();
+  const stroke = d3.hsl(hsl.h, Math.min(hsl.s + 0.05, 0.85), Math.min(hsl.l, 0.5)).formatHex();
+  const text   = d3.hsl(hsl.h, Math.max(hsl.s, 0.4), 0.28).formatHex();
+  return { fill, stroke, text };
+}
+
+function buildGraphData(cfg) {
+  const maxWeight = Math.max(...cfg.surfaces.map(s => s.weight ?? 1), 1);
+  const nodeMap = new Map(cfg.surfaces.map(t => [t.id, { ...t, weight: t.weight ?? 1, maxWeight, colorIdx: colorIdxForId(t.id) }]));
+  const maxFreq       = Math.max(...cfg.hops.map(h => h.frequency),   1);
+  const maxComplexity = Math.max(...cfg.hops.map(h => h.complexity ?? 1), 1);
+
+  const links = cfg.hops.map(hop => ({
+    source: hop.from,
+    target: hop.to,
+    frequency: hop.frequency,
+    maxFreq,
+    complexity: hop.complexity ?? 1,
+    maxComplexity,
+    bidirectional: !!hop.bidirectional,
+    label: hop.label,
+  }));
+
+  return { nodes: Array.from(nodeMap.values()), links };
+}
+
+// Size comes from weight (time spent) within [MIN_RADIUS, MAX_RADIUS], but we
+// also enforce a text-based floor: each circle must be large enough for its
+// label to render at MIN_READABLE_FONT. Long names on low-weight surfaces will
+// therefore exceed MAX_RADIUS — the weight signal is preserved everywhere
+// else, but we never let a label shrink below legibility.
+const MIN_RADIUS        = 32;
+const MAX_RADIUS        = 90;
+const CHAR_WIDTH_RATIO  = 0.55;  // avg glyph width / font size for our body font
+const USABLE_FRACTION   = 0.9;   // leave ~10% padding inside the circle
+const MIN_READABLE_FONT = 9;     // px — label never renders below this
+
+function textFitRadius(name, fontSize) {
+  return (name.length * fontSize * CHAR_WIDTH_RATIO) / (2 * USABLE_FRACTION);
+}
+
+function nodeRadius(d) {
+  const normalized   = (d.weight ?? 1) / (d.maxWeight || 1);
+  const weightRadius = MIN_RADIUS + normalized * (MAX_RADIUS - MIN_RADIUS);
+  const readableMin  = textFitRadius(d.name, MIN_READABLE_FONT);
+  return Math.max(weightRadius, readableMin);
+}
+
+// Given a circle radius, pick the largest font size that still fits the label
+// (bounded by an absolute cap so small names aren't comically large). The
+// MIN_READABLE_FONT floor is guaranteed by nodeRadius, so the result is
+// always legible.
+function nodeFontSize(name, r, small) {
+  const maxByWidth  = (2 * r * USABLE_FRACTION) / (name.length * CHAR_WIDTH_RATIO);
+  const maxByHeight = r * 0.55;
+  const absoluteMax = small ? 10 : 13;
+  return Math.max(MIN_READABLE_FONT, Math.min(absoluteMax, maxByWidth, maxByHeight));
+}
+
+function linkWidth(d) {
+  // Square-root curve so even low-frequency hops are visible,
+  // while high-frequency hops are dramatically thicker.
+  return 1.5 + Math.pow(d.frequency / d.maxFreq, 0.5) * 11;
+}
+
+function arrowLen(d) {
+  // Must match the marker len formula exactly.
+  const w = Math.round(linkWidth(d) * 4) / 4;
+  return Math.max(12, w * 1.6);
+}
+
+function getLinkPath(d) {
+  const s = d.source, t = d.target;
+  if (!s.x || !t.x) return '';
+
+  const dx = t.x - s.x, dy = t.y - s.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  if (dist < 1) return '';
+
+  const nx = dx / dist, ny = dy / dist;
+  const aLen = arrowLen(d);
+
+  // Bidirectional hops get a source-side arrowhead too, so shorten that end as well.
+  const startGap = nodeRadius(s) + 2 + (d.bidirectional ? aLen : 0);
+  const x1 = s.x + nx * startGap;
+  const y1 = s.y + ny * startGap;
+
+  // refX=0 means the arrowhead BASE anchors at the path endpoint; tip extends forward.
+  const endGap = nodeRadius(t) + 2 + aLen;
+  const x2 = t.x - nx * endGap;
+  const y2 = t.y - ny * endGap;
+
+  return `M${x1},${y1} L${x2},${y2}`;
+}
+
+// ─────────────────────────────────────────────
+// Crossing-minimised initial circular layout
+//
+// Force-directed layouts seeded from random positions often settle with
+// edges that cross each other unnecessarily. Seeding from a circular layout
+// where the node order has been tuned to minimise chord crossings gives the
+// simulation a far better starting point — the force pass mostly refines
+// rather than reshuffles.
+// ─────────────────────────────────────────────
+function seedLayout(nodes, links, W, H) {
+  if (nodes.length < 3) return;
+  const edges = [];
+  for (const l of links) {
+    const s = typeof l.source === 'object' ? l.source.id : l.source;
+    const t = typeof l.target === 'object' ? l.target.id : l.target;
+    if (s !== t) edges.push([s, t]);
+  }
+  const order = optimizeCircularOrder(nodes.map(n => n.id), edges);
+  const N = order.length;
+  const R = Math.min(W, H) * 0.32;
+  const cx = W / 2, cy = H / 2;
+  const byId = new Map(nodes.map(n => [n.id, n]));
+  order.forEach((id, i) => {
+    const a = (i / N) * 2 * Math.PI - Math.PI / 2;
+    const node = byId.get(id);
+    node.x = cx + R * Math.cos(a);
+    node.y = cy + R * Math.sin(a);
+  });
+}
+
+function optimizeCircularOrder(ids, edges) {
+  if (ids.length < 4 || edges.length === 0) return ids;
+
+  // Phase 1 — barycenter heuristic. Place each node at the circular mean
+  // angle of its neighbours, re-rank by angle, repeat. Tends to cluster
+  // connected groups together on the circle.
+  const adj = new Map(ids.map(id => [id, []]));
+  for (const [a, b] of edges) { adj.get(a).push(b); adj.get(b).push(a); }
+  const N = ids.length;
+  let order = ids.slice();
+  for (let iter = 0; iter < 60; iter++) {
+    const idx = new Map(order.map((id, i) => [id, i]));
+    const target = new Map();
+    for (const id of order) {
+      const nbrs = adj.get(id);
+      if (!nbrs.length) { target.set(id, idx.get(id)); continue; }
+      let sx = 0, sy = 0;
+      for (const n of nbrs) {
+        const a = (idx.get(n) / N) * 2 * Math.PI;
+        sx += Math.cos(a);
+        sy += Math.sin(a);
+      }
+      const ang = (Math.atan2(sy, sx) + 2 * Math.PI) % (2 * Math.PI);
+      target.set(id, (ang / (2 * Math.PI)) * N);
+    }
+    order = order.slice().sort((a, b) => target.get(a) - target.get(b));
+  }
+
+  // Phase 2 — 2-opt swap. Try every pair swap; keep any that reduces the
+  // crossing count. Converges fast for the small graphs we deal with here.
+  let best = countCrossings(order, edges);
+  let improved = true;
+  let safety = 0;
+  while (improved && safety++ < 200) {
+    improved = false;
+    for (let i = 0; i < N; i++) {
+      for (let j = i + 1; j < N; j++) {
+        const trial = order.slice();
+        [trial[i], trial[j]] = [trial[j], trial[i]];
+        const c = countCrossings(trial, edges);
+        if (c < best) { order = trial; best = c; improved = true; }
+      }
+    }
+  }
+  return order;
+}
+
+function countCrossings(order, edges) {
+  const pos = new Map();
+  order.forEach((id, i) => pos.set(id, i));
+  let count = 0;
+  for (let i = 0; i < edges.length; i++) {
+    const [a, b] = edges[i];
+    const pa = pos.get(a), pb = pos.get(b);
+    for (let j = i + 1; j < edges.length; j++) {
+      const [c, d] = edges[j];
+      if (a === c || a === d || b === c || b === d) continue;
+      // Two chords cross iff their endpoints interleave on the cycle.
+      const cIn = isStrictlyBetween(pos.get(c), pa, pb);
+      const dIn = isStrictlyBetween(pos.get(d), pa, pb);
+      if (cIn !== dIn) count++;
+    }
+  }
+  return count;
+}
+
+function isStrictlyBetween(x, lo, hi) {
+  if (lo === hi) return false;
+  if (lo < hi) return x > lo && x < hi;
+  return x > lo || x < hi;
+}
+
+function buildViz(cfg, container, small = false) {
+  d3.select(container).selectAll('svg').remove();
+  if (state.mainSim) { state.mainSim.stop(); state.mainSim = null; }
+
+  if (!cfg || !cfg.surfaces || cfg.surfaces.length === 0) return;
+
+  const { nodes, links } = buildGraphData(cfg);
+  const W = container.clientWidth  || 800;
+  const H = container.clientHeight || 500;
+  seedLayout(nodes, links, W, H);
+
+  const svg = d3.select(container)
+    .append('svg')
+    .attr('width', W)
+    .attr('height', H);
+
+  // Per-link arrowhead markers: sized so the head always protrudes
+  // beyond the line, regardless of stroke width.
+  const prefix = small ? 'ap' : 'am';
+  const defs = svg.append('defs');
+  const seenW = new Set();
+  links.forEach(link => {
+    const w    = Math.round(linkWidth(link) * 4) / 4;  // bucket to 0.25 px
+    if (seenW.has(w)) return;
+    seenW.add(w);
+    const half  = Math.max(6, w * 1.15);   // half-height: always wider than the line
+    const len   = Math.max(12, w * 1.6);   // length along path
+    const shape = `M0,${-half}L${len},0L0,${half}`;
+    const wKey  = Math.round(w * 100);
+    const mkr = (id, orient) => defs.append('marker')
+      .attr('id', id)
+      .attr('viewBox', `0 ${-half} ${len} ${half * 2}`)
+      .attr('refX', 0).attr('refY', 0)
+      .attr('markerUnits', 'userSpaceOnUse')
+      .attr('markerWidth', len).attr('markerHeight', half * 2)
+      .attr('orient', orient)
+      .append('path').attr('d', shape).attr('fill', ARROW_COLOR);
+    // Forward marker for marker-end (all hops)
+    mkr(`${prefix}-e-${wKey}`, 'auto');
+    // Reverse marker for marker-start (bidirectional hops only)
+    mkr(`${prefix}-s-${wKey}`, 'auto-start-reverse');
+  });
+
+  // Layer 1 — line bodies (stroke, no marker)
+  const linkBodyEls = svg.append('g').selectAll('path')
+    .data(links).join('path')
+    .attr('class', 'link')
+    .attr('stroke', d => LINK_COLOR(d.frequency / d.maxFreq))
+    .attr('stroke-width', d => linkWidth(d))
+    .attr('stroke-linecap', 'round')
+    .attr('fill', 'none');
+
+  // Layer 2 — arrowheads only (invisible stroke, markers)
+  // Rendered after all line bodies so arrows are never hidden behind another line.
+  const linkArrowEls = svg.append('g').selectAll('path')
+    .data(links).join('path')
+    .attr('fill', 'none')
+    .attr('stroke', 'none')
+    .attr('marker-end', d => {
+      const w = Math.round(linkWidth(d) * 4) / 4;
+      return `url(#${prefix}-e-${Math.round(w * 100)})`;
+    })
+    .attr('marker-start', d => {
+      if (!d.bidirectional) return null;
+      const w = Math.round(linkWidth(d) * 4) / 4;
+      return `url(#${prefix}-s-${Math.round(w * 100)})`;
+    });
+
+  // Layer 3 — nodes (above edges, so edges hide under the surface chips)
+  const nodeEls = svg.append('g').selectAll('g')
+    .data(nodes).join('g')
+    .attr('class', 'node');
+
+  nodeEls.append('circle')
+    .attr('r', d => nodeRadius(d))
+    .attr('fill',   d => nodePalette(d).fill)
+    .attr('stroke', d => nodePalette(d).stroke);
+
+  nodeEls.append('text')
+    .text(d => d.name)
+    .attr('fill', d => nodePalette(d).text)
+    .attr('font-size', d => nodeFontSize(d.name, nodeRadius(d), small));
+
+  if (!small) {
+    const tooltip = document.getElementById('tooltip');
+    nodeEls
+      .on('mousemove', (e, d) => {
+        const hops = cfg.hops.filter(h => h.to === d.id || h.from === d.id).length;
+        tooltip.innerHTML = `<strong>${d.name}</strong><br>weight: ${d.weight}<br>${hops} hop(s) connected`;
+        tooltip.style.left = (e.clientX + 12) + 'px';
+        tooltip.style.top  = (e.clientY - 8) + 'px';
+        tooltip.classList.add('visible');
+      })
+      .on('mouseleave', () => tooltip.classList.remove('visible'));
+
+    linkBodyEls
+      .on('mousemove', (e, d) => {
+        const src = typeof d.source === 'object' ? d.source.name : d.source;
+        const tgt = typeof d.target === 'object' ? d.target.name : d.target;
+        const head = d.label ? `<strong>${d.label}</strong><br>${src} → ${tgt}` : `<strong>${src} → ${tgt}</strong>`;
+        tooltip.innerHTML = `${head}<br>frequency: ${d.frequency} · complexity: ${d.complexity}${d.bidirectional ? '<br>bidirectional' : ''}`;
+        tooltip.style.left = (e.clientX + 12) + 'px';
+        tooltip.style.top  = (e.clientY - 8) + 'px';
+        tooltip.classList.add('visible');
+      })
+      .on('mouseleave', () => tooltip.classList.remove('visible'));
+  }
+
+  // Layer 4 — hop labels (rendered last so they always sit on top of edges
+  // and surfaces). Each label is a pill: rounded-rect background + dark text,
+  // sized to fit the label after measuring its rendered bbox.
+  const labeledLinks = small ? [] : links.filter(l => l.label);
+  const linkLabelGroups = svg.append('g').selectAll('g')
+    .data(labeledLinks).join('g')
+    .attr('class', 'link-label-group');
+
+  linkLabelGroups.append('rect').attr('class', 'link-label-bg');
+  linkLabelGroups.append('text').attr('class', 'link-label').text(d => d.label);
+
+  linkLabelGroups.each(function () {
+    const g = d3.select(this);
+    const bbox = g.select('text').node().getBBox();
+    const padX = 7, padY = 3;
+    g.select('rect')
+      .attr('x', bbox.x - padX)
+      .attr('y', bbox.y - padY)
+      .attr('width',  bbox.width  + padX * 2)
+      .attr('height', bbox.height + padY * 2)
+      .attr('rx', 5);
+  });
+
+  const sim = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id(d => d.id).distance(d => {
+      const base = nodeRadius(d.source) + nodeRadius(d.target) + 50;
+      return base + (d.complexity / d.maxComplexity) * (small ? 70 : 160);
+    }).strength(0.6))
+    .force('charge', d3.forceManyBody().strength(small ? -250 : -500))
+    .force('collide', d3.forceCollide().radius(d => nodeRadius(d) + (small ? 12 : 20)).iterations(2))
+    .force('center', d3.forceCenter(W / 2, H / 2).strength(0.08))
+    .on('tick', () => {
+      linkBodyEls.attr('d', d => getLinkPath(d));
+      linkArrowEls.attr('d', d => getLinkPath(d));
+      linkLabelGroups.attr('transform', d => {
+        const s = d.source, t = d.target;
+        if (!s.x || !t.x) return '';
+        const mx = (s.x + t.x) / 2, my = (s.y + t.y) / 2;
+        const dx = t.x - s.x, dy = t.y - s.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        // Offset perpendicular to the edge so the label sits just off the line.
+        const OFFSET = 10;
+        const ox = -dy / dist * OFFSET;
+        const oy =  dx / dist * OFFSET;
+        return `translate(${mx + ox},${my + oy})`;
+      });
+      nodeEls.attr('transform', d => `translate(${d.x},${d.y})`);
+    });
+
+  if (!small) {
+    nodeEls.call(d3.drag()
+      .on('start', function (event, d) {
+        if (!event.active) sim.alphaTarget(0.3).restart();
+        d.fx = d.x;
+        d.fy = d.y;
+        d3.select(this).classed('dragging', true);
+      })
+      .on('drag', (event, d) => {
+        d.fx = event.x;
+        d.fy = event.y;
+      })
+      .on('end', function (event, d) {
+        if (!event.active) sim.alphaTarget(0);
+        d.fx = null;
+        d.fy = null;
+        d3.select(this).classed('dragging', false);
+      }));
+  }
+
+  state.mainSim = sim;
+}
+
+function rebuildViz() {
+  if (!state.config) return;
+  buildViz(state.config, document.getElementById('viz-svg-container'), false);
+}
+
+// ─────────────────────────────────────────────
+// CUSTOM toggle — show/hide JSON editor pane
+// ─────────────────────────────────────────────
+document.getElementById('btn-custom').addEventListener('click', () => {
+  const btn = document.getElementById('btn-custom');
+  const pane = document.getElementById('config-editor-pane');
+  const isActive = btn.classList.toggle('active');
+  pane.classList.toggle('visible', isActive);
+  // Pane width changes the available viz area, so rebuild after layout settles.
+  setTimeout(() => {
+    if (isActive && editor) editor.refresh();
+    rebuildViz();
+  }, 50);
+});
+
+// ─────────────────────────────────────────────
+// Editor pane resize handle
+// ─────────────────────────────────────────────
+(() => {
+  const handle = document.getElementById('resize-handle');
+  let dragging = false;
+  let rafPending = false;
+
+  handle.addEventListener('mousedown', (e) => {
+    dragging = true;
+    handle.classList.add('dragging');
+    document.body.classList.add('resizing');
+    e.preventDefault();
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!dragging || rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => {
+      rafPending = false;
+      const body = document.querySelector('.viz-body');
+      const rect = body.getBoundingClientRect();
+      const min = 240;
+      const max = Math.max(min + 40, rect.width * 0.7);
+      const w = Math.min(max, Math.max(min, e.clientX - rect.left));
+      document.documentElement.style.setProperty('--editor-width', w + 'px');
+    });
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = false;
+    handle.classList.remove('dragging');
+    document.body.classList.remove('resizing');
+    if (editor) editor.refresh();
+    rebuildViz();
+  });
+})();
+
+// ─────────────────────────────────────────────
+// Config editor
+// ─────────────────────────────────────────────
+document.getElementById('btn-apply').addEventListener('click', () => {
+  const raw = editor ? editor.getValue() : '';
+  const errEl = document.getElementById('config-error');
+  try {
+    const cfg = JSON.parse(raw);
+    validateConfig(cfg);
+    state.config = cfg;
+    errEl.textContent = '';
+    rebuildViz();
+  } catch (e) {
+    errEl.textContent = '✗ ' + e.message;
+  }
+});
+
+document.getElementById('btn-format').addEventListener('click', () => {
+  if (!editor) return;
+  try {
+    editor.setValue(JSON.stringify(JSON.parse(editor.getValue()), null, 2));
+    document.getElementById('config-error').textContent = '';
+  } catch {
+    document.getElementById('config-error').textContent = '✗ Invalid JSON';
+  }
+});
+
+document.getElementById('btn-reset-config').addEventListener('click', () => applyPreset(0));
+
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => applyPreset(Number(btn.dataset.preset)));
+});
+
+function applyPreset(index) {
+  const cfg = PRESETS[index];
+  if (!cfg) return;
+  state.config = cfg;
+  if (editor) editor.setValue(JSON.stringify(cfg, null, 2));
+  document.getElementById('config-error').textContent = '';
+  document.querySelectorAll('.preset-btn').forEach(b =>
+    b.classList.toggle('active', Number(b.dataset.preset) === index)
+  );
+  rebuildViz();
+}
+
+function validateConfig(cfg) {
+  if (!Array.isArray(cfg.surfaces)) throw new Error('"surfaces" must be an array');
+  if (!Array.isArray(cfg.hops))     throw new Error('"hops" must be an array');
+  const ids = new Set(cfg.surfaces.map(t => t.id));
+  cfg.surfaces.forEach((s, i) => {
+    if (s.weight !== undefined && (typeof s.weight !== 'number' || s.weight < 0)) {
+      throw new Error(`surface[${i}].weight must be a non-negative number`);
+    }
+  });
+  cfg.hops.forEach((h, i) => {
+    if (!ids.has(h.from)) throw new Error(`hop[${i}].from "${h.from}" not in surfaces`);
+    if (!ids.has(h.to))   throw new Error(`hop[${i}].to "${h.to}" not in surfaces`);
+    if (h.label !== undefined && typeof h.label !== 'string') {
+      throw new Error(`hop[${i}].label must be a string`);
+    }
+  });
+}
+
+// ─────────────────────────────────────────────
+// Resize
+// ─────────────────────────────────────────────
+let resizeTimer;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(rebuildViz, 150);
+});
+
+// ─────────────────────────────────────────────
+// Boot
+// ─────────────────────────────────────────────
+state.config = PRESETS[0];
+// Prime color registry with canonical surface order so colors stay consistent
+// regardless of which preset happens to render first.
+PRESETS[0].surfaces.forEach(s => colorIdxForId(s.id));
+
+editor = CodeMirror(document.getElementById('config-editor-host'), {
+  value: JSON.stringify(PRESETS[0], null, 2),
+  mode: { name: 'javascript', json: true },
+  lineNumbers: true,
+  tabSize: 2,
+  indentUnit: 2,
+  matchBrackets: true,
+  lineWrapping: true,
+});
+
+setTimeout(rebuildViz, 50);
+</script>
+</body>
+</html>
